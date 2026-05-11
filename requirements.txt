@@ -1,0 +1,24 @@
+# Web 服务
+flask>=3.0,<4
+flask-cors>=4.0,<7
+
+# 核心依赖
+langchain>=0.3,<0.4
+langgraph>=0.6,<0.7
+pydantic>=2.7,<3
+
+# API 客户端
+requests>=2.31,<3
+openai>=1.33,<2
+
+# 数据处理
+numpy>=1.24,<3
+pandas>=2.0,<3
+
+# 向量存储
+qdrant-client>=1.15,<2
+mem0ai>=1.0,<2
+
+# 模型相关
+transformers>=4.45,<5
+torch>=2.1,<3

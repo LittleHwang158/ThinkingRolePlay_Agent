@@ -1,0 +1,1967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Role-Playing Agent</title>
+    <!-- Vis.js for knowledge graph visualization -->
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 10px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: 280px 1fr 400px;
+            height: 95vh;
+            gap: 1px;
+        }
+        
+        @media (max-width: 1200px) {
+            .container {
+                grid-template-columns: 280px 1fr;
+            }
+            .knowledge-graph-section {
+                display: none;
+            }
+        }
+        
+        @media (max-width: 1024px) {
+            .container {
+                grid-template-columns: 1fr;
+                height: 100vh;
+            }
+            .sidebar, .knowledge-graph-section {
+                display: none;
+            }
+            .container.sidebar-open .sidebar {
+                display: block;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 280px;
+                height: 100%;
+                z-index: 1000;
+                background: white;
+            }
+            .container.graph-open .knowledge-graph-section {
+                display: block;
+                position: fixed;
+                top: 0;
+                right: 0;
+                width: 400px;
+                height: 100%;
+                z-index: 1000;
+                background: white;
+            }
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 12px 20px;
+            text-align: center;
+            grid-column: 1 / -1;
+        }
+        
+        .header h1 {
+            font-size: 1.4em;
+            margin-bottom: 2px;
+            font-weight: 600;
+        }
+        
+        .header p {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+        
+        /* 侧边栏样式 */
+        .sidebar {
+            background: #f8f9fa;
+            border-right: 1px solid #e9ecef;
+            padding: 15px;
+            transition: all 0.3s ease;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar-section {
+            margin-bottom: 20px;
+        }
+        
+        .sidebar-toggle, .graph-toggle {
+            display: none;
+            position: fixed;
+            top: 15px;
+            background: #4facfe;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            cursor: pointer;
+            z-index: 1001;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            font-size: 0.9em;
+        }
+        
+        .sidebar-toggle {
+            left: 15px;
+        }
+        
+        .graph-toggle {
+            right: 15px;
+        }
+        
+        @media (max-width: 1024px) {
+            .sidebar-toggle, .graph-toggle {
+                display: block;
+            }
+        }
+        
+        .sidebar-title {
+            color: #495057;
+            margin-bottom: 15px;
+            font-size: 1.1em;
+            border-bottom: 2px solid #4facfe;
+            padding-bottom: 8px;
+            font-weight: 600;
+        }
+        
+        /* 角色历史样式 */
+        .character-history {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            background: white;
+            padding: 10px;
+        }
+        
+        .history-title {
+            font-size: 0.95em;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #495057;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .character-item {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            padding: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .character-item:hover {
+            background: #e9ecef;
+            transform: translateY(-1px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .character-item.active {
+            background: #e7f3ff;
+            border-color: #4facfe;
+        }
+        
+        .character-name {
+            font-weight: 600;
+            font-size: 0.9em;
+            color: #495057;
+            margin-bottom: 4px;
+        }
+        
+        .character-preview {
+            font-size: 0.8em;
+            color: #6c757d;
+            line-height: 1.3;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            line-clamp: 2; /* 添加标准属性 */
+            box-orient: vertical; /* 添加标准属性 */
+        }
+        
+        .character-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7em;
+            color: #adb5bd;
+            margin-top: 4px;
+        }
+        
+        .no-history {
+            text-align: center;
+            color: #6c757d;
+            font-style: italic;
+            padding: 20px;
+            font-size: 0.85em;
+        }
+        
+        .history-actions {
+            display: flex;
+            gap: 5px;
+            margin-top: 8px;
+        }
+        
+        .btn-small {
+            padding: 4px 8px;
+            font-size: 0.7em;
+            border-radius: 4px;
+        }
+        
+        /* 知识图谱区域 */
+        .knowledge-graph-section {
+            background: #f8f9fa;
+            border-left: 1px solid #e9ecef;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .graph-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .graph-title {
+            color: #495057;
+            font-size: 1.1em;
+            font-weight: 600;
+        }
+        
+        .graph-stats {
+            background: #e7f3ff;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.8em;
+            color: #495057;
+        }
+        
+        .graph-container {
+            flex: 1;
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        #knowledgeGraph {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .graph-legend {
+            margin-top: 15px;
+            padding: 10px;
+            background: white;
+            border-radius: 6px;
+            border: 1px solid #e9ecef;
+        }
+        
+        .legend-title {
+            font-size: 0.9em;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #495057;
+        }
+        
+        .legend-items {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            font-size: 0.75em;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        /* 主内容区域 */
+        .main-content {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        
+        /* 输出区域 - 在上方 */
+        .output-section {
+            flex: 1;
+            background: white;
+            padding: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .output-header {
+            padding: 12px 20px;
+            border-bottom: 1px solid #e9ecef;
+            background: #f8f9fa;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .output-title {
+            color: #495057;
+            font-size: 1em;
+            font-weight: 600;
+        }
+        
+        .output-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .messages-container {
+            position: relative;
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        /* 输入区域 - 在下方 */
+        .input-section {
+            background: #f8f9fa;
+            padding: 15px;
+            border-top: 1px solid #e9ecef;
+            flex-shrink: 0;
+        }
+        
+        .input-title {
+            color: #495057;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+            font-weight: 600;
+        }
+        
+        .form-group {
+            margin-bottom: 12px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #495057;
+            font-size: 0.85em;
+        }
+        
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            font-size: 0.9em;
+            transition: border-color 0.3s ease;
+            resize: vertical;
+        }
+        
+        textarea:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: #4facfe;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85em;
+            font-weight: 600;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(79, 172, 254, 0.3);
+        }
+        
+        .btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+        }
+        
+        .btn-secondary:hover {
+            box-shadow: 0 3px 8px rgba(108, 117, 125, 0.3);
+        }
+        
+        .btn-success {
+            background: #28a745;
+        }
+        
+        .btn-success:hover {
+            box-shadow: 0 3px 8px rgba(40, 167, 69, 0.3);
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+        }
+        
+        .btn-danger:hover {
+            box-shadow: 0 3px 8px rgba(220, 53, 69, 0.3);
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        /* 对话历史容器 - 可滚动区域 */
+        .conversation-container {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            border: 1px solid #e9ecef;
+            max-height: 600px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        /* 用户消息样式 */
+        .user-message {
+            background: #f8fff9;
+            border-radius: 6px;
+            padding: 10px;
+            border-left: 3px solid #28a745;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        
+        .user-message-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 0.8em;
+            color: #6c757d;
+        }
+        
+        .user-message-sender {
+            font-weight: 600;
+        }
+        
+        .user-message-time {
+            font-size: 0.75em;
+            opacity: 0.7;
+        }
+        
+        .user-message-content {
+            font-size: 0.9em;
+            line-height: 1.4;
+        }
+        
+        /* 智能体回复容器 */
+        .agent-reply {
+            background: white;
+            border-radius: 6px;
+            padding: 12px;
+            border-left: 3px solid #4facfe;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        
+        .agent-reply-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.8em;
+            color: #6c757d;
+        }
+        
+        .agent-reply-sender {
+            font-weight: 600;
+        }
+        
+        .agent-reply-time {
+            font-size: 0.75em;
+            opacity: 0.7;
+        }
+        
+        /* 问题推理样式 */
+        .question-reasoning {
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+            border: 1px solid #90caf9;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .question-reasoning-title {
+            color: #1565c0;
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 0.85em;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .question-reasoning-title::before {
+            content: "❓";
+        }
+        
+        /* 角色推理样式 */
+        .persona-reasoning {
+            background: linear-gradient(135deg, #f3e5f5 0%, #e1bee7 100%);
+            border: 1px solid #ce93d8;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .persona-reasoning-title {
+            color: #7b1fa2;
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 0.85em;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .persona-reasoning-title::before {
+            content: "🎭";
+        }
+        
+        .reasoning-content {
+            line-height: 1.4;
+            color: #495057;
+            font-size: 0.8em;
+        }
+        
+        .reasoning-step {
+            margin-bottom: 6px;
+            padding: 6px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 4px;
+            border-left: 2px solid;
+            font-size: 0.8em;
+        }
+        
+        .question-reasoning .reasoning-step {
+            border-left-color: #2196f3;
+        }
+        
+        .persona-reasoning .reasoning-step {
+            border-left-color: #9c27b0;
+        }
+        
+        .step-number {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 18px;
+            font-size: 0.7em;
+            font-weight: bold;
+            margin-right: 4px;
+        }
+        
+        .question-reasoning .step-number {
+            background: #2196f3;
+        }
+        
+        .persona-reasoning .step-number {
+            background: #9c27b0;
+        }
+        
+        .reasoning-connections {
+            margin-left: 8px;
+            padding-left: 10px;
+            border-left: 1px dashed;
+        }
+        
+        .question-reasoning .reasoning-connections {
+            border-left-color: #64b5f6;
+        }
+        
+        .persona-reasoning .reasoning-connections {
+            border-left-color: #ba68c8;
+        }
+        
+        .connection-item {
+            margin: 3px 0;
+            padding: 3px 6px;
+            border-radius: 3px;
+            font-size: 0.75em;
+        }
+        
+        .question-reasoning .connection-item {
+            background: rgba(33, 150, 243, 0.1);
+            color: #1565c0;
+        }
+        
+        .persona-reasoning .connection-item {
+            background: rgba(156, 39, 176, 0.1);
+            color: #7b1fa2;
+        }
+        
+        .connection-item::before {
+            content: "↳ ";
+            font-weight: bold;
+        }
+        
+        .reply-box {
+            background: linear-gradient(135deg, #e8f5e8 0%, #c8e6c9 100%);
+            border: 1px solid #a5d6a7;
+            border-radius: 6px;
+            padding: 10px;
+        }
+        
+        .reply-title {
+            color: #2e7d32;
+            font-weight: 600;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.85em;
+        }
+        
+        .reply-title::before {
+            content: "💬";
+        }
+        
+        .reply-content {
+            font-size: 0.9em;
+            line-height: 1.4;
+            white-space: pre-wrap;
+        }
+        
+        .error-message {
+            background: #ffe6e6;
+            color: #cc0000;
+            padding: 8px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            border-left: 3px solid #ff4d4d;
+            font-size: 0.85em;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #4facfe;
+        }
+        
+        .spinner {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #4facfe;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 6px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .session-info {
+            background: #e7f3ff;
+            padding: 8px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            font-size: 0.75em;
+        }
+        
+        .no-reasoning {
+            color: #6c757d;
+            font-style: italic;
+            text-align: center;
+            padding: 10px;
+            font-size: 0.8em;
+        }
+        
+        .reasoning-section-divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #dee2e6, transparent);
+            margin: 10px 0;
+        }
+        
+        .input-area {
+            display: flex;
+            gap: 8px;
+            align-items: flex-end;
+        }
+        
+        .input-area textarea {
+            flex: 1;
+            min-height: 50px;
+            font-size: 0.9em;
+        }
+        
+        .send-btn {
+            min-width: 70px;
+            height: fit-content;
+        }
+        
+        .empty-state {
+            text-align: center;
+            color: #6c757d;
+            padding: 40px 20px;
+            font-size: 0.9em;
+        }
+        
+        /* 滚动条样式 */
+        .messages-container::-webkit-scrollbar,
+        .conversation-container::-webkit-scrollbar,
+        .character-history::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .messages-container::-webkit-scrollbar-track,
+        .conversation-container::-webkit-scrollbar-track,
+        .character-history::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+        
+        .messages-container::-webkit-scrollbar-thumb,
+        .conversation-container::-webkit-scrollbar-thumb,
+        .character-history::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 3px;
+        }
+        
+        .messages-container::-webkit-scrollbar-thumb:hover,
+        .conversation-container::-webkit-scrollbar-thumb:hover,
+        .character-history::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+        
+        .graph-loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+    <button class="graph-toggle" onclick="toggleGraph()">📊</button>
+    
+    <div class="container" id="mainContainer">
+        <div class="header">
+            <h1>🎭 Role-Playing Agent</h1>
+            <p>Create custom characters and engage in immersive conversations with AI</p>
+        </div>
+        
+        <!-- 侧边栏 - 角色设置和历史 -->
+        <div class="sidebar">
+            <!-- 角色设置部分 -->
+            <div class="sidebar-section">
+                <h2 class="sidebar-title">Character Settings</h2>
+                
+                <div class="form-group">
+                    <label for="sessionId">Session ID:</label>
+                    <input type="text" id="sessionId" placeholder="Default is 'default'">
+                </div>
+                
+                <div class="form-group">
+                    <label for="rolePrompt">Character Description:</label>
+                    <textarea 
+                        id="rolePrompt" 
+                        rows="6" 
+                        placeholder="Enter character traits, background, personality, speaking style, etc..."
+                    ></textarea>
+                </div>
+                
+                <div class="button-group">
+                    <button class="btn" onclick="createAgent()">Create Character</button>
+                    <button class="btn btn-secondary" onclick="clearHistory()">Clear History</button>
+                </div>
+                
+                <div class="form-group">
+                    <label>Knowledge Graph</label>
+                    <div id="graphStatus" class="session-info">
+                        Nodes: 0, Relationships: 0
+                    </div>
+                    <button class="btn btn-success" onclick="refreshKnowledgeGraph()">Refresh Graph</button>
+                </div>
+            </div>
+            
+            <!-- 角色历史部分 -->
+            <div class="sidebar-section" style="flex: 1;">
+                <div class="history-title">
+                    <span>Character History</span>
+                    <button class="btn btn-small btn-secondary" onclick="refreshCharacterHistory()">🔄</button>
+                </div>
+                <div class="character-history" id="characterHistory">
+                    <div class="no-history">No character history yet</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 主内容区域 -->
+        <div class="main-content">
+            <!-- 上方：智能体回复区域 -->
+            <div class="output-section">
+                <div class="output-header">
+                    <div class="output-title">Agent Response</div>
+                    <div class="output-actions">
+                        <div id="sessionInfo" class="session-info" style="display: none;">
+                            Current Session: <span id="currentSession"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="messages-container" id="messagesContainer">
+                    <div class="empty-state">
+                        Please create a character and send a message, conversation will appear here...
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 下方：对话输入区域 -->
+            <div class="input-section">
+                <div class="input-title">Conversation Input</div>
+                <div class="input-area">
+                    <textarea 
+                        id="userInput" 
+                        rows="2" 
+                        placeholder="Enter what you want to say to the character..."
+                    ></textarea>
+                    <button class="btn send-btn" onclick="sendMessage()">Send</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 知识图谱区域 -->
+        <div class="knowledge-graph-section">
+            <div class="graph-header">
+                <div class="graph-title">Knowledge Graph</div>
+                <div id="graphStats" class="graph-stats">Nodes: 0, Edges: 0</div>
+            </div>
+            
+            <div class="graph-container">
+                <div id="knowledgeGraph"></div>
+                <div id="graphLoading" class="graph-loading" style="display: none;">
+                    <div class="spinner"></div>
+                    <div>Loading knowledge graph...</div>
+                </div>
+            </div>
+            
+            <div class="graph-legend">
+                <div class="legend-title">Color Scheme</div>
+                <div class="legend-items">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #A8E6CF;"></div>
+                        <span>Nodes - Various Colors</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #2E8B57;"></div>
+                        <span>Edges - Relation Types</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #FFFFFF; border: 2px solid #2C3E50;"></div>
+                        <span>Multiple edges between nodes will be automatically spaced</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentSessionId = 'default';
+        let isSidebarOpen = true;
+        let isGraphOpen = true;
+        let messageHistory = [];
+        let knowledgeGraph = null;
+        let characterHistory = [];
+        
+        // 切换侧边栏
+        function toggleSidebar() {
+            const container = document.getElementById('mainContainer');
+            isSidebarOpen = !isSidebarOpen;
+            if (isSidebarOpen) {
+                container.classList.add('sidebar-open');
+            } else {
+                container.classList.remove('sidebar-open');
+            }
+        }
+        
+        // 切换知识图谱
+        function toggleGraph() {
+            const container = document.getElementById('mainContainer');
+            isGraphOpen = !isGraphOpen;
+            if (isGraphOpen) {
+                container.classList.add('graph-open');
+            } else {
+                container.classList.remove('graph-open');
+            }
+        }
+        
+        // 更新会话显示
+        function updateSessionDisplay() {
+            document.getElementById('currentSession').textContent = currentSessionId;
+            document.getElementById('sessionInfo').style.display = 'block';
+        }
+        
+        // 加载角色历史
+        async function loadCharacterHistory() {
+            try {
+                const response = await fetch('/api/character_history');
+                const data = await response.json();
+                
+                if (response.ok) {
+                    characterHistory = data.characters || [];
+                    renderCharacterHistory();
+                } else {
+                    console.error('Failed to load character history:', data.error);
+                }
+            } catch (error) {
+                console.error('Error loading character history:', error);
+            }
+        }
+        
+        // 渲染角色历史
+        function renderCharacterHistory() {
+            const container = document.getElementById('characterHistory');
+            
+            if (characterHistory.length === 0) {
+                container.innerHTML = '<div class="no-history">No character history yet</div>';
+                return;
+            }
+            
+            let html = '<div class="history-list">';
+            
+            characterHistory.forEach((character, index) => {
+                const isActive = character.session_id === currentSessionId;
+                const preview = character.role_prompt.length > 100 ? 
+                    character.role_prompt.substring(0, 100) + '...' : 
+                    character.role_prompt;
+                
+                html += `
+                    <div class="character-item ${isActive ? 'active' : ''}" onclick="loadCharacter('${character.session_id}')">
+                        <div class="character-name">${character.character_name || 'Unnamed Character'}</div>
+                        <div class="character-preview">${preview}</div>
+                        <div class="character-meta">
+                            <span>${character.session_id}</span>
+                            <span>${new Date(character.created_at).toLocaleDateString()}</span>
+                        </div>
+                        <div class="history-actions">
+                            <button class="btn btn-small btn-secondary" onclick="event.stopPropagation(); deleteCharacter('${character.session_id}')">Delete</button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            container.innerHTML = html;
+        }
+        
+        
+        // 删除角色
+        async function deleteCharacter(sessionId) {
+            if (!confirm('Are you sure you want to delete this character? This action cannot be undone.')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/delete_character?session_id=${sessionId}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showMessage('success', data.message);
+                    
+                    // 如果删除的是当前角色，清空界面
+                    if (sessionId === currentSessionId) {
+                        currentSessionId = 'default';
+                        document.getElementById('sessionId').value = '';
+                        document.getElementById('rolePrompt').value = '';
+                        document.getElementById('sessionInfo').style.display = 'none';
+                        messageHistory = [];
+                        renderMessages();
+                    }
+                    
+                    // 刷新角色历史
+                    loadCharacterHistory();
+                } else {
+                    showMessage('error', data.error || 'Failed to delete character');
+                }
+            } catch (error) {
+                console.error('Error deleting character:', error);
+                showMessage('error', `Network error: ${error.message}`);
+            }
+        }
+        
+        // 刷新角色历史
+        function refreshCharacterHistory() {
+            loadCharacterHistory();
+            showMessage('info', 'Character history refreshed');
+        }
+
+
+        async function loadConversationHistory(sessionId) {
+            try {
+                const response = await fetch(`/api/conversation_history?session_id=${sessionId}`);
+                const data = await response.json();
+                
+                if (response.ok && data.conversation_history) {
+                    messageHistory = data.conversation_history;
+                    renderMessages();
+                    console.log(`加载了 ${messageHistory.length} 条对话历史`);
+                } else {
+                    messageHistory = [];
+                    renderMessages();
+                }
+            } catch (error) {
+                console.error('Error loading conversation history:', error);
+                messageHistory = [];
+                renderMessages();
+            }
+        }
+
+        // 修改 loadCharacter 函数，添加对话历史加载
+        async function loadCharacter(sessionId) {
+            try {
+                const response = await fetch(`/api/load_character?session_id=${sessionId}`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    // 更新当前会话
+                    currentSessionId = sessionId;
+                    document.getElementById('sessionId').value = sessionId;
+                    document.getElementById('rolePrompt').value = data.role_prompt;
+                    
+                    updateSessionDisplay();
+                    showMessage('success', `Loaded character: ${data.character_name}`);
+                    
+                    // 加载对话历史
+                    await loadConversationHistory(sessionId);
+                    
+                    // 刷新知识图谱
+                    setTimeout(() => {
+                        loadKnowledgeGraph();
+                    }, 500);
+                    
+                    // 刷新角色历史显示
+                    loadCharacterHistory();
+                } else {
+                    showMessage('error', data.error || 'Failed to load character');
+                }
+            } catch (error) {
+                console.error('Error loading character:', error);
+                showMessage('error', `Network error: ${error.message}`);
+            }
+        }
+
+        // 修改 clearHistory 函数，确保也清空前端显示
+        async function clearHistory() {
+            try {
+                const response = await fetch('/api/clear_history', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        session_id: currentSessionId
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    messageHistory = [];
+                    renderMessages();
+                    showMessage('success', data.message);
+                } else {
+                    showMessage('error', data.error || 'Failed to clear history');
+                }
+            } catch (error) {
+                showMessage('error', `Network error: ${error.message}`);
+            }
+        }
+
+        async function createAgent() {
+            const rolePrompt = document.getElementById('rolePrompt').value;
+            const sessionId = document.getElementById('sessionId').value || 'default';
+            
+            // 先检查会话状态
+            const sessionInfoResponse = await fetch(`/api/session_info?session_id=${sessionId}`);
+            const sessionInfo = await sessionInfoResponse.json();
+            
+            if (sessionInfo.graph_state_exists && sessionInfo.agent_exists) {
+                // 如果agent已存在，直接使用
+                currentSessionId = sessionId;
+                updateSessionDisplay();
+                showMessage('info', `使用现有的会话: ${sessionId}`);
+                loadKnowledgeGraph();
+                return;
+            }
+            
+            if (!rolePrompt.trim()) {
+                alert('Please enter character description!');
+                return;
+            }
+            
+            showLoading('Creating character...');
+            
+            try {
+                const response = await fetch('/api/create_agent', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        role_prompt: rolePrompt,
+                        session_id: sessionId
+                    })
+                });
+                
+                // 检查响应类型
+                const contentType = response.headers.get('content-type');
+                if (!contentType || !contentType.includes('application/json')) {
+                    const text = await response.text();
+                    throw new Error(`Server returned HTML instead of JSON. Status: ${response.status}. Response: ${text.substring(0, 100)}`);
+                }
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    currentSessionId = sessionId;
+                    updateSessionDisplay();
+                    showMessage('success', `Character created successfully! Session ID: ${data.session_id}`);
+                    
+                    // 创建后立即加载知识图谱
+                    setTimeout(() => {
+                        loadKnowledgeGraph();
+                    }, 500);
+                    
+                    // 刷新角色历史
+                    loadCharacterHistory();
+                } else {
+                    showMessage('error', data.error || 'Failed to create character');
+                }
+            } catch (error) {
+                console.error('Create agent error:', error);
+                showMessage('error', `Network error: ${error.message}`);
+            }
+        }
+
+        // 发送消息
+        async function sendMessage() {
+            const userInput = document.getElementById('userInput').value;
+            
+            if (!userInput.trim()) {
+                alert('Please enter message content!');
+                return;
+            }
+            
+            // 添加用户消息到历史
+            addUserMessage(userInput);
+            
+            showLoading('Agent is thinking...');
+            
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: userInput,
+                        session_id: currentSessionId
+                    })
+                });
+                
+                // 检查响应类型
+                const contentType = response.headers.get('content-type');
+                if (!contentType || !contentType.includes('application/json')) {
+                    const text = await response.text();
+                    throw new Error(`Server returned HTML instead of JSON. Status: ${response.status}. Response: ${text.substring(0, 100)}`);
+                }
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    addAgentResponse(data);
+                    // 清空输入框
+                    document.getElementById('userInput').value = '';
+                    // 刷新知识图谱
+                    setTimeout(() => {
+                        loadKnowledgeGraph();
+                    }, 500);
+                } else {
+                    showMessage('error', data.error || 'Failed to send message');
+                }
+            } catch (error) {
+                console.error('Send message error:', error);
+                showMessage('error', `Network error: ${error.message}`);
+            }
+        }
+
+        // 加载知识图谱
+        async function loadKnowledgeGraph() {
+            if (!currentSessionId) {
+                console.log('No session ID available');
+                return;
+            }
+            
+            console.log('=== Loading Knowledge Graph ===');
+            console.log('Session ID:', currentSessionId);
+            document.getElementById('graphLoading').style.display = 'block';
+            
+            try {
+                const response = await fetch(`/api/knowledge_graph?session_id=${currentSessionId}`);
+                
+                console.log('Response status:', response.status);
+                console.log('Response headers:', Object.fromEntries(response.headers.entries()));
+                
+                // 检查响应类型
+                const contentType = response.headers.get('content-type');
+                console.log('Content-Type:', contentType);
+                
+                if (!contentType || !contentType.includes('application/json')) {
+                    const text = await response.text();
+                    console.error('Server returned non-JSON response. Full response:', text);
+                    throw new Error(`Server returned HTML instead of JSON. Status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('Raw API response:', data);
+                
+                if (response.ok) {
+                    console.log('Knowledge graph data received');
+                    console.log('Nodes:', data.nodes ? data.nodes.length : 0, data.nodes);
+                    console.log('Edges:', data.edges ? data.edges.length : 0, data.edges);
+                    
+                    renderKnowledgeGraph(data);
+                } else {
+                    console.error('API returned error:', data.error);
+                    document.getElementById('knowledgeGraph').innerHTML = 
+                        `<div class="graph-loading">Error: ${data.error || 'Failed to load knowledge graph'}</div>`;
+                }
+            } catch (error) {
+                console.error('Error loading knowledge graph:', error);
+                document.getElementById('knowledgeGraph').innerHTML = 
+                    `<div class="graph-loading">Error loading knowledge graph: ${error.message}</div>`;
+            } finally {
+                document.getElementById('graphLoading').style.display = 'none';
+            }
+        }
+        
+        // 刷新知识图谱
+        function refreshKnowledgeGraph() {
+            loadKnowledgeGraph();
+        }
+        
+        // 渲染知识图谱
+        function renderKnowledgeGraph(graphData) {
+            console.log('Received graph data:', graphData);
+            const container = document.getElementById('knowledgeGraph');
+            
+            // 如果图谱已存在，销毁它
+            if (knowledgeGraph) {
+                knowledgeGraph.destroy();
+            }
+            
+            // 检查数据是否有效
+            if (!graphData || !graphData.nodes || graphData.nodes.length === 0) {
+                container.innerHTML = '<div class="graph-loading">No knowledge graph data available</div>';
+                updateGraphStats({nodes: [], edges: []});
+                return;
+            }
+            
+            // 处理节点数据 - 确保每个节点都有唯一的颜色
+            const processedNodes = (graphData.nodes || []).map(node => {
+                // 为每个节点生成基于ID的确定性颜色
+                const color = generateColorFromId(node.id);
+                return {
+                    ...node,
+                    color: {
+                        background: color,
+                        border: darkenColor(color, 30), // 边框颜色稍深
+                        highlight: {
+                            background: lightenColor(color, 20),
+                            border: darkenColor(color, 20)
+                        },
+                        hover: {
+                            background: lightenColor(color, 10),
+                            border: darkenColor(color, 10)
+                        }
+                    },
+                    borderWidth: 2,
+                    borderWidthSelected: 3,
+                    shape: 'dot',
+                    size: 25,
+                    font: {
+                        size: 14,
+                        face: 'Tahoma',
+                        color: '#2C3E50',
+                        strokeWidth: 3,
+                        strokeColor: 'rgba(255,255,255,0.7)'
+                    },
+                    shadow: {
+                        enabled: true,
+                        color: 'rgba(0,0,0,0.3)',
+                        size: 5,
+                        x: 2,
+                        y: 2
+                    }
+                };
+            });
+            
+            // 处理边数据 - 解决多边重叠问题
+            const processedEdges = (graphData.edges || []).map((edge, index) => {
+                const edgeColor = generateColorFromId(edge.relation || 'default');
+                
+                return {
+                    id: `edge-${index}-${edge.from}-${edge.to}`,
+                    from: edge.from,
+                    to: edge.to,
+                    label: edge.label || edge.relation || 'related_to',
+                    color: {
+                        color: edgeColor,
+                        highlight: darkenColor(edgeColor, 20),
+                        hover: darkenColor(edgeColor, 10),
+                        opacity: 0.8
+                    },
+                    width: 2,
+                    font: {
+                        size: 11,
+                        face: 'Tahoma',
+                        color: '#34495E',
+                        background: 'rgba(255,255,255,0.8)',
+                        strokeWidth: 2,
+                        strokeColor: 'rgba(255,255,255,0.8)'
+                    },
+                    arrows: {
+                        to: {
+                            enabled: true,
+                            scaleFactor: 0.8,
+                            type: 'arrow'
+                        }
+                    },
+                    smooth: {
+                        enabled: true,
+                        type: 'dynamic',
+                        roundness: 0.5
+                    },
+                    selectionWidth: 3,
+                    hoverWidth: 2.5,
+                    shadow: {
+                        enabled: true,
+                        color: 'rgba(0,0,0,0.2)',
+                        size: 3,
+                        x: 1,
+                        y: 1
+                    }
+                };
+            });
+            
+            console.log('Processed nodes:', processedNodes);
+            console.log('Processed edges:', processedEdges);
+            
+            // 创建节点和边数据
+            const nodes = new vis.DataSet(processedNodes);
+            const edges = new vis.DataSet(processedEdges);
+            
+            // 定义图谱选项 - 优化多边显示
+            const options = {
+                layout: {
+                    randomSeed: 42,
+                    improvedLayout: true,
+                    hierarchical: {
+                        enabled: false
+                    }
+                },
+                physics: {
+                    enabled: true,
+                    stabilization: {
+                        iterations: 1000,
+                        updateInterval: 50
+                    },
+                    solver: 'forceAtlas2Based',
+                    forceAtlas2Based: {
+                        gravitationalConstant: -50,
+                        centralGravity: 0.01,
+                        springLength: 150, // 增加弹簧长度
+                        springConstant: 0.05, // 降低弹簧常数
+                        damping: 0.4,
+                        avoidOverlap: 1
+                    },
+                    maxVelocity: 50,
+                    minVelocity: 0.1
+                },
+                interaction: {
+                    hover: true,
+                    hoverConnectedEdges: true,
+                    tooltipDelay: 100,
+                    navigationButtons: true,
+                    keyboard: {
+                        enabled: true,
+                        speed: {
+                            x: 10,
+                            y: 10,
+                            zoom: 0.02
+                        }
+                    },
+                    multiselect: true
+                },
+                nodes: {
+                    shape: 'dot',
+                    size: 25,
+                    font: {
+                        size: 14,
+                        face: 'Tahoma',
+                        color: '#2C3E50',
+                        strokeWidth: 3,
+                        strokeColor: 'rgba(255,255,255,0.7)'
+                    },
+                    borderWidth: 2,
+                    borderWidthSelected: 4,
+                    shadow: {
+                        enabled: true,
+                        color: 'rgba(0,0,0,0.3)',
+                        size: 5,
+                        x: 2,
+                        y: 2
+                    },
+                    chosen: {
+                        node: function(values, id, selected, hovering) {
+                            values.size += 5;
+                            values.shadowSize = 10;
+                        }
+                    }
+                },
+                edges: {
+                    width: 2,
+                    font: {
+                        size: 11,
+                        align: 'middle',
+                        face: 'Tahoma'
+                    },
+                    arrows: {
+                        to: {
+                            enabled: true,
+                            scaleFactor: 0.8,
+                            type: 'arrow'
+                        }
+                    },
+                    smooth: {
+                        enabled: true,
+                        type: 'dynamic', // 使用动态平滑类型避免重叠
+                        roundness: 0.5
+                    },
+                    selectionWidth: 3,
+                    hoverWidth: 2.5,
+                    shadow: {
+                        enabled: true,
+                        color: 'rgba(0,0,0,0.2)',
+                        size: 3,
+                        x: 1,
+                        y: 1
+                    }
+                },
+                groups: {
+                    // 移除分组，使用统一颜色方案
+                }
+            };
+            
+            // 创建图谱
+            const data = { nodes, edges };
+            knowledgeGraph = new vis.Network(container, data, options);
+            
+            // 添加事件监听
+            knowledgeGraph.on("click", function(params) {
+                if (params.nodes.length > 0) {
+                    const nodeId = params.nodes[0];
+                    const node = nodes.get(nodeId);
+                    console.log('Clicked node:', node);
+                }
+                
+                if (params.edges.length > 0) {
+                    const edgeId = params.edges[0];
+                    const edge = edges.get(edgeId);
+                    console.log('Clicked edge:', edge);
+                }
+            });
+            
+            // 网络稳定后刷新
+            knowledgeGraph.on("stabilizationIterationsDone", function() {
+                knowledgeGraph.fit({ animation: true });
+                console.log('Graph stabilization completed');
+            });
+            
+            // 双击节点时聚焦
+            knowledgeGraph.on("doubleClick", function(params) {
+                if (params.nodes.length > 0) {
+                    knowledgeGraph.focus(params.nodes[0], { scale: 1.2, animation: true });
+                }
+            });
+            
+            // 更新统计信息
+            updateGraphStats(graphData);
+        }
+
+        // 更新图谱统计
+        function updateGraphStats(graphData) {
+            const nodeCount = graphData.nodes ? graphData.nodes.length : 0;
+            const edgeCount = graphData.edges ? graphData.edges.length : 0;
+            
+            document.getElementById('graphStats').textContent = `Nodes: ${nodeCount}, Edges: ${edgeCount}`;
+            document.getElementById('graphStatus').textContent = `Nodes: ${nodeCount}, Relationships: ${edgeCount}`;
+        }
+        
+        // 基于ID生成确定性颜色
+        function generateColorFromId(id) {
+            const lightColors = [
+                '#A8E6CF', '#DCEDC1', '#FFD3B6', '#FFAAA5', '#FF8B94',
+                '#D4A5A5', '#9C9C9C', '#96CEB4', '#FFEAA7', '#DDA0DD',
+                '#B0E0E6', '#98D8C8', '#F7C8E0', '#DFFFD6', '#B5D5C5',
+                '#BCC6CC', '#F0B7A4', '#F1E3D3', '#D9D2E9', '#A2D2FF',
+                '#BDE0FE', '#FFAFCC', '#FFC8DD', '#CDB4DB', '#FFC8A2'
+            ];
+            
+            // 简单的哈希函数
+            let hash = 0;
+            for (let i = 0; i < id.length; i++) {
+                hash = id.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            hash = Math.abs(hash);
+            
+            return lightColors[hash % lightColors.length];
+        }
+
+        // 颜色工具函数
+        function darkenColor(color, percent) {
+            const num = parseInt(color.slice(1), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = (num >> 16) - amt;
+            const G = (num >> 8 & 0x00FF) - amt;
+            const B = (num & 0x0000FF) - amt;
+            return "#" + (0x1000000 + (R < 255 ? R < 1 ? 0 : R : 255) * 0x10000 +
+                    (G < 255 ? G < 1 ? 0 : G : 255) * 0x100 +
+                    (B < 255 ? B < 1 ? 0 : B : 255)).toString(16).slice(1);
+        }
+
+        function lightenColor(color, percent) {
+            const num = parseInt(color.slice(1), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = (num >> 16) + amt;
+            const G = (num >> 8 & 0x00FF) + amt;
+            const B = (num & 0x0000FF) + amt;
+            return "#" + (0x1000000 + (R > 255 ? 255 : R) * 0x10000 +
+                    (G > 255 ? 255 : G) * 0x100 +
+                    (B > 255 ? 255 : B)).toString(16).slice(1);
+        }
+        
+        // 添加用户消息
+        function addUserMessage(message) {
+            messageHistory.push({
+                type: 'user',
+                content: message,
+                time: new Date().toLocaleTimeString()
+            });
+            renderMessages();
+        }
+        
+        // 添加智能体回复
+        function addAgentResponse(data) {
+            messageHistory.push({
+                type: 'agent',
+                reasoning: data.reasoning,
+                role_reply: data.role_reply,
+                time: new Date().toLocaleTimeString()
+            });
+            renderMessages();
+        }
+        
+        // 渲染所有消息
+        function renderMessages() {
+            const container = document.getElementById('messagesContainer');
+            
+            if (messageHistory.length === 0) {
+                container.innerHTML = '<div class="empty-state">Please create a character and send a message, conversation will appear here...</div>';
+                return;
+            }
+            
+            // 创建对话历史容器
+            let html = '<div class="conversation-container">';
+            
+            messageHistory.forEach((msg, index) => {
+                if (msg.type === 'user') {
+                    html += `
+                        <div class="user-message">
+                            <div class="user-message-header">
+                                <span class="user-message-sender">👤 You</span>
+                                <span class="user-message-time">${msg.time}</span>
+                            </div>
+                            <div class="user-message-content">${msg.content}</div>
+                        </div>
+                    `;
+                } else {
+                    // 智能体回复
+                    const reasoningHtml = formatReasoning(msg.reasoning);
+                    const replyText = formatReplyText(msg.role_reply);
+                    
+                    html += `
+                        <div class="agent-reply">
+                            <div class="agent-reply-header">
+                                <span class="agent-reply-sender">🤖 Agent</span>
+                                <span class="agent-reply-time">${msg.time}</span>
+                            </div>
+                            ${reasoningHtml}
+                            <div class="reply-box">
+                                <div class="reply-title">Character Reply</div>
+                                <div class="reply-content">${replyText}</div>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+            
+            html += '</div>';
+            container.innerHTML = html;
+            
+            // 滚动到最新消息
+            const conversationContainer = container.querySelector('.conversation-container');
+            if (conversationContainer) {
+                conversationContainer.scrollTop = conversationContainer.scrollHeight;
+            }
+        }
+        
+        // 格式化回复文本
+        function formatReplyText(text) {
+            if (!text) return '';
+            // 清理文本，移除HTML标签
+            return text.replace(/<[^>]*>/g, '').trim();
+        }
+        
+        // 解析和美化推理过程
+        function formatReasoning(reasoningText) {
+            if (!reasoningText) return '<p class="no-reasoning">No reasoning process displayed</p>';
+            
+            let html = '';
+            
+            // 分割question-reason和persona-reason部分
+            const questionMatch = reasoningText.match(/<question-reason>(.*?)<\/question-reason>/is);
+            const personaMatch = reasoningText.match(/<persona-reason>(.*?)<\/persona-reason>/is);
+            
+            if (questionMatch) {
+                html += '<div class="question-reasoning">';
+                html += '<div class="question-reasoning-title">Question Reasoning Analysis</div>';
+                html += '<div class="reasoning-content">';
+                html += formatReasoningContent(questionMatch[1], 'question');
+                html += '</div></div>';
+            }
+            
+            if (personaMatch) {
+                if (questionMatch) {
+                    html += '<div class="reasoning-section-divider"></div>';
+                }
+                html += '<div class="persona-reasoning">';
+                html += '<div class="persona-reasoning-title">Character Trait Analysis</div>';
+                html += '<div class="reasoning-content">';
+                html += formatReasoningContent(personaMatch[1], 'persona');
+                html += '</div></div>';
+            }
+            
+            // 如果没有明确分区，整体处理
+            if (!questionMatch && !personaMatch) {
+                html += '<div class="question-reasoning">';
+                html += '<div class="question-reasoning-title">Reasoning Process Analysis</div>';
+                html += '<div class="reasoning-content">';
+                html += formatReasoningContent(reasoningText, 'question');
+                html += '</div></div>';
+            }
+            
+            return html;
+        }
+
+        // 格式化推理内容
+        function formatReasoningContent(content, type) {
+            // 清理内容
+            content = content.replace(/<[^>]*>/g, '').trim();
+            
+            // 分割成步骤
+            const lines = content.split('\n').filter(line => line.trim());
+            let html = '<div class="reasoning-graph">';
+            
+            lines.forEach((line, index) => {
+                line = line.trim();
+                
+                // 跳过空行
+                if (!line) return;
+                
+                // 检查是否是步骤（以数字开头）
+                if (/^\d+\./.test(line)) {
+                    html += formatReasoningStep(line, index, type);
+                } 
+                // 检查是否是推理连接（包含方括号的关系）
+                else if (/\[.*?\]/.test(line)) {
+                    html += formatReasoningConnection(line, type);
+                }
+                // 检查是否是结论性语句
+                else if (line.toLowerCase().includes('therefore') || 
+                         line.toLowerCase().includes('thus') || 
+                         line.toLowerCase().includes('conclusion') ||
+                         line.toLowerCase().includes('therefore')) {
+                    html += `<div class="inference-highlight">${line}</div>`;
+                }
+                // 其他内容
+                else {
+                    html += `<div class="graph-node">${line}</div>`;
+                }
+            });
+            
+            html += '</div>';
+            return html;
+        }
+
+        // 格式化推理步骤
+        function formatReasoningStep(line, index, type) {
+            // 提取步骤编号和内容
+            const match = line.match(/^(\d+)\.\s*(.*)/);
+            if (match) {
+                const stepNumber = match[1];
+                const stepContent = match[2];
+                
+                // 提取关系信息
+                const relations = extractRelations(stepContent);
+                
+                let stepHtml = `<div class="reasoning-step">`;
+                stepHtml += `<span class="step-number">${stepNumber}</span>`;
+                stepHtml += `<span class="step-content">${formatStepContent(stepContent, relations, type)}</span>`;
+                
+                // 如果有关系信息，显示关系图
+                if (relations.length > 0) {
+                    stepHtml += `<div class="reasoning-connections">`;
+                    relations.forEach(relation => {
+                        stepHtml += `<div class="connection-item">`;
+                        stepHtml += `<span class="node-relation">${relation.source}</span>`;
+                        stepHtml += ` → <span class="node-relation">${relation.relation}</span>`;
+                        stepHtml += ` → <span class="node-value">${relation.target}</span>`;
+                        stepHtml += `</div>`;
+                    });
+                    stepHtml += `</div>`;
+                }
+                
+                stepHtml += `</div>`;
+                return stepHtml;
+            }
+            
+            return `<div class="reasoning-step">${line}</div>`;
+        }
+
+        // 提取关系信息
+        function extractRelations(text) {
+            const relations = [];
+            const relationPattern = /\[(.*?)→(.*?)→(.*?)\]/g;
+            let match;
+            
+            while ((match = relationPattern.exec(text)) !== null) {
+                relations.push({
+                    source: match[1].trim(),
+                    relation: match[2].trim(),
+                    target: match[3].trim()
+                });
+            }
+            
+            return relations;
+        }
+
+        // 格式化步骤内容（高亮关系）
+        function formatStepContent(content, relations, type) {
+            let formattedContent = content;
+            
+            // 高亮关系
+            relations.forEach(relation => {
+                const relationText = `[${relation.source}→${relation.relation}→${relation.target}]`;
+                const highlighted = `<span style="color: ${type === 'question' ? '#1976d2' : '#7b1fa2'}; font-weight: 500;">${relationText}</span>`;
+                formattedContent = formattedContent.replace(relationText, highlighted);
+            });
+            
+            return formattedContent;
+        }
+
+        // 格式化推理连接
+        function formatReasoningConnection(line, type) {
+            const relations = extractRelations(line);
+            if (relations.length > 0) {
+                let html = `<div class="graph-node secondary">`;
+                html += `<div style="font-weight: 600; margin-bottom: 4px;">Relationship Inference:</div>`;
+                relations.forEach(relation => {
+                    html += `<div style="margin: 2px 0;">`;
+                    html += `<span style="color: #495057;">${relation.source}</span>`;
+                    html += ` <span style="color: ${type === 'question' ? '#2196f3' : '#9c27b0'};">→ ${relation.relation} →</span> `;
+                    html += `<span style="color: ${type === 'question' ? '#1976d2' : '#7b1fa2'};">${relation.target}</span>`;
+                    html += `</div>`;
+                });
+                html += `</div>`;
+                return html;
+            }
+            
+            return `<div class="graph-node">${line}</div>`;
+        }
+        
+        // 显示加载状态
+        function showLoading(message) {
+            const container = document.getElementById('messagesContainer');
+            container.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <div>${message}</div>
+                </div>
+            `;
+        }
+        
+        // 显示消息（成功/错误）
+        function showMessage(type, message) {
+            const container = document.getElementById('messagesContainer');
+            const className = type === 'error' ? 'error-message' : 'message-container';
+            
+            container.innerHTML = `
+                <div class="${className}">
+                    ${message}
+                </div>
+            `;
+        }
+        
+        // 检查服务状态
+        async function checkHealth() {
+            try {
+                const response = await fetch('/api/health');
+                const data = await response.json();
+                if (data.status === 'healthy') {
+                    console.log('All services running normally');
+                } else {
+                    console.warn('Service status abnormal:', data);
+                }
+            } catch (error) {
+                console.error('Health check failed:', error);
+            }
+        }
+        
+        async function checkAndRestoreSession() {
+            const sessionId = document.getElementById('sessionId').value || 'default';
+            
+            try {
+                const response = await fetch(`/api/session_info?session_id=${sessionId}`);
+                const data = await response.json();
+                
+                if (data.graph_state_exists && !data.agent_exists) {
+                    // 询问用户是否要恢复会话
+                    const shouldRestore = confirm(`发现会话 "${sessionId}" 的保存状态。是否恢复之前的角色和对话？`);
+                    
+                    if (shouldRestore) {
+                        const rolePrompt = prompt('请输入角色描述（或留空使用保存的描述）:');
+                        
+                        const restoreResponse = await fetch('/api/restore_agent', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                session_id: sessionId,
+                                role_prompt: rolePrompt || ''
+                            })
+                        });
+                        
+                        const restoreData = await restoreResponse.json();
+                        
+                        if (restoreResponse.ok) {
+                            currentSessionId = sessionId;
+                            updateSessionDisplay();
+                            showMessage('success', `角色恢复成功！角色名: ${restoreData.character_name}`);
+                            
+                            // 加载知识图谱
+                            setTimeout(() => {
+                                loadKnowledgeGraph();
+                            }, 500);
+                        } else {
+                            showMessage('error', restoreData.error || '恢复角色失败');
+                        }
+                    }
+                }
+            } catch (error) {
+                console.log('检查会话状态时出错:', error);
+            }
+        }
+
+        // 初始化会话显示
+        updateSessionDisplay();
+        
+        // 页面加载时检查服务状态和加载角色历史
+        window.addEventListener('load', function() {
+            checkHealth();
+            checkAndRestoreSession();
+            loadCharacterHistory(); // 加载角色历史
+        });
+        
+        // 添加回车键发送消息功能
+        document.getElementById('userInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
